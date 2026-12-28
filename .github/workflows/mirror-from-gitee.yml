@@ -1,0 +1,36 @@
+name: Mirror from Gitee
+
+# 素材仓以 Gitee 为主（growbuddy/growbuddy-media），本工作流把 Gitee 上的全部分支与标签
+# 覆盖式推到本 GitHub 仓，由 runner 侧完成 340MB 传输。
+# 注意：素材仓的 workflow 只存在于 ci 分支，main 是镜像内容，
+# 因此定时任务不可用（cron 只认默认分支），同步用 workflow_dispatch 触发 ci 分支。
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: mirror-from-gitee
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+
+    steps:
+      - name: 全量拉取 Gitee 素材仓
+        run: |
+          git clone --mirror https://gitee.com/growbuddy/growbuddy-media.git repo.git
+          cd repo.git
+          git for-each-ref --format='  %(refname:short)' refs/heads
+          echo "体积：$(du -sh . | cut -f1)"
+
+      - name: 覆盖式推送到 GitHub
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd repo.git
+          git push --force "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
+            '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          echo "同步完成：$(git rev-parse main)"
